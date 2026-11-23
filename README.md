@@ -7,6 +7,8 @@ Launches programs, websites or commands when you press the extra keys on a Mad C
 - Import and export configurations.
 - Single `.exe`, no Python needed.
 
+![Demo](demo.png)
+
 ## Download
 
 Get `STRIKE3-Macro-Keys.exe` from the [latest release](https://github.com/JamyPut/MadCatz-Reborn/releases/latest), put it in its own folder and run it.
