@@ -11,7 +11,7 @@ import queue
 import sys
 import threading
 import tkinter as tk
-from tkinter import filedialog, messagebox
+from tkinter import colorchooser, filedialog, messagebox
 from tkinter import font as tkfont
 
 import button_actions as ba
@@ -142,6 +142,9 @@ class MacroGui:
 
         self.vars = {}
         self.key_labels = {}
+        self.colors = dict(actions["colors"])       # backlight colour per mode, as in the GUI
+        self.applied_colors = dict(self.colors)    # what the keyboard last got from this app
+        self.swatches = {}
         for mode in ba.MODES:
             self.vars[mode] = {}
             for btn in ba.BUTTONS:
@@ -274,10 +277,27 @@ class MacroGui:
         color = MODE_COLORS[mode]
         page = tk.Frame(parent, bg=PANEL)
         page.columnconfigure(1, weight=1)
-        row = 0
+
+        head = tk.Frame(page, bg=PANEL)
+        head.grid(row=0, column=0, columnspan=5, sticky="ew", pady=(0, 6))
+        tk.Label(head, text="BACKLIGHT", font=self.f_head, fg=MUTED, bg=PANEL).pack(side="left")
+        tk.Frame(head, bg=BORDER, height=1).pack(side="left", fill="x", expand=True, padx=(10, 0))
+        swatch = tk.Label(page, text="", font=self.f_key, width=4, bg=FIELD, fg=TEXT,
+                          highlightthickness=1, highlightbackground=color, cursor="hand2")
+        swatch.grid(row=1, column=0, padx=(0, 10), pady=3, sticky="ns")
+        swatch.bind("<Button-1>", lambda e: self.pick_color(mode))
+        text = tk.Label(page, text="", font=self.f_body, fg=MUTED, bg=PANEL, anchor="w")
+        text.grid(row=1, column=1, sticky="ew", pady=3)
+        self.button(page, "CHANGE…", lambda: self.pick_color(mode)).grid(
+            row=1, column=2, columnspan=2, padx=(8, 0), pady=3, sticky="nsew")
+        self.button(page, "✕", lambda: self.set_color(mode, None), width=2).grid(
+            row=1, column=4, padx=(4, 0), pady=3, sticky="ns")
+        self.swatches[mode] = (swatch, text)
+        self.show_color(mode)
+        row = 2
         for group, keys in (("C KEYS", ba.BUTTONS[:5]), ("M KEYS", ba.BUTTONS[5:])):
             head = tk.Frame(page, bg=PANEL)
-            head.grid(row=row, column=0, columnspan=5, sticky="ew", pady=(10 if row else 0, 6))
+            head.grid(row=row, column=0, columnspan=5, sticky="ew", pady=(10, 6))
             tk.Label(head, text=group, font=self.f_head, fg=MUTED, bg=PANEL).pack(side="left")
             tk.Frame(head, bg=BORDER, height=1).pack(side="left", fill="x", expand=True, padx=(10, 0))
             row += 1
@@ -306,6 +326,46 @@ class MacroGui:
             tab.config(bg=MODE_COLORS[m] if m == mode else PANEL, fg="white" if m == mode else MUTED)
         self.mode_stripe.config(bg=MODE_COLORS[mode])
 
+    # ---------- backlight ----------
+    def show_color(self, mode):
+        swatch, text = self.swatches[mode]
+        value = self.colors[mode]
+        if value:
+            swatch.config(bg=value, text="")
+            pending = value != self.applied_colors[mode]
+            text.config(text=value + ("   (sent to the keyboard on SAVE)" if pending else ""),
+                        fg=TEXT)
+        else:
+            swatch.config(bg=FIELD, text="?")
+            text.config(text="Not set: the keyboard keeps the colour it has", fg=MUTED)
+
+    def pick_color(self, mode):
+        _, value = colorchooser.askcolor(color=self.colors[mode] or MODE_COLORS[mode],
+                                         title=f"Backlight colour for {mode} mode", parent=self.root)
+        if value:
+            self.set_color(mode, value.upper())
+
+    def set_color(self, mode, value):
+        if value != self.colors[mode]:
+            self.colors[mode] = value
+            self.set_dirty(True)
+        self.show_color(mode)
+
+    def send_colors(self):
+        """Send the colours that changed since they were last sent. Returns a status text."""
+        changed = {m: c for m, c in self.colors.items() if c and c != self.applied_colors[m]}
+        if not changed:
+            return ""
+        try:
+            ba.set_colors(changed)
+        except ba.BacklightError as e:
+            messagebox.showwarning("Backlight colour", f"Saved, but the colour was not sent:\n{e}")
+            return "  ·  colour NOT sent"
+        self.applied_colors.update(changed)
+        for m in changed:
+            self.show_color(m)
+        return "  ·  colour sent to the keyboard"
+
     def flash(self, mode, btn):
         lbl = self.key_labels[(mode, btn)]
         lbl.config(bg=MODE_COLORS[mode], fg="white")
@@ -320,12 +380,16 @@ class MacroGui:
             self.recolor(self.save_btn, *((ACCENT, ACCENT_HOVER) if dirty else (FIELD, BORDER)))
 
     def current_actions(self):
-        return {m: {b: v.get().strip() for b, v in btns.items()} for m, btns in self.vars.items()}
+        actions = {m: {b: v.get().strip() for b, v in btns.items()} for m, btns in self.vars.items()}
+        actions["colors"] = dict(self.colors)
+        return actions
 
     def set_actions(self, actions):
         for m in ba.MODES:
             for b in ba.BUTTONS:
                 self.vars[m][b].set(actions[m][b])
+            self.colors[m] = actions["colors"][m]
+            self.show_color(m)
 
     def browse(self, mode, btn):
         path = filedialog.askopenfilename(
@@ -350,7 +414,7 @@ class MacroGui:
             messagebox.showerror("Save failed", str(e))
             return False
         self.set_dirty(False)
-        self.status.config(text="Saved to actions.json")
+        self.status.config(text="Saved to actions.json" + self.send_colors())
         return True
 
     def revert(self):
@@ -371,7 +435,7 @@ class MacroGui:
         except (OSError, ValueError) as e:
             messagebox.showerror("Import failed", f"Could not import {os.path.basename(path)}:\n{e}")
             return
-        if not messagebox.askyesno("Import", "Replace all key settings (all 3 modes) with this file?"):
+        if not messagebox.askyesno("Import", "Replace all key settings and colours (all 3 modes) with this file?"):
             return
         self.set_actions(actions)
         self.set_dirty(True)
