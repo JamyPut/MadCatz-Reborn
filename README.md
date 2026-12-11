@@ -42,13 +42,7 @@ You can also edit `actions.json` by hand.
 
 ### Backlight colours
 
-The colours are sent through the Mad Catz (Saitek) keyboard driver `SaiK1112`, which Windows normally installs on its own when the keyboard is plugged in. If the app says the driver was not found, check in PowerShell:
-
-```
-Get-CimInstance Win32_SystemDriver -Filter "Name='SaiK1112'"
-```
-
-If that shows nothing, installing the old Mad Catz S.T.R.I.K.E. 3 driver package (7.0.30.53) adds it. The macro keys work without it; only the colours need it.
+The colours are sent through the Mad Catz (Saitek) keyboard driver `SaiK1112`, which Windows normally installs on its own when the keyboard is plugged in.
 
 ### Start with Windows
 
