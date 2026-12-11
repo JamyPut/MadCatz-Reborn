@@ -3,6 +3,7 @@
 Launches programs, websites or commands when you press the extra keys on a Mad Catz STRIKE 3, without the official software.
 
 - Set every `C1`–`C5` and `M1`–`M7` key, in all 3 modes (red, blue, green), from a GUI.
+- Set the backlight colour of each mode.
 - Runs in the system tray, can start with Windows.
 - Import and export configurations.
 - Single `.exe`, no Python needed.
@@ -21,6 +22,7 @@ Windows SmartScreen may warn the first time because the exe isn't signed. Click 
 
 - One tab per mode (red, blue, green), one row per key (`C1`–`C5`, `M1`–`M7`).
 - Type a target, or use **Browse** to pick a program or shortcut. **Test** runs it right away, **✕** clears it.
+- **Backlight** at the top of each tab: click the colour or **Change…** to pick that mode's colour. **Save** sends the colours you changed to the keyboard, which keeps them in its own memory, so they stay even when the app isn't running. **✕** leaves the keyboard's current colour alone. See [Backlight colours](#backlight-colours).
 - **Save** writes everything to `actions.json`. **Revert** goes back to the last save.
 - **Import… / Export…** load or save a full configuration (all 3 modes) as a `.json` file, for backups or for switching between setups. An import only takes effect after **Save**.
 - **Start listening** makes the keys work. With *Follow keyboard mode* on, the tab switches when you change mode on the keyboard, and the pressed key lights up.
@@ -37,6 +39,16 @@ Windows SmartScreen may warn the first time because the exe isn't signed. Click 
 - Empty: does nothing.
 
 You can also edit `actions.json` by hand.
+
+### Backlight colours
+
+The colours are sent through the Mad Catz (Saitek) keyboard driver `SaiK1112`, which Windows normally installs on its own when the keyboard is plugged in. If the app says the driver was not found, check in PowerShell:
+
+```
+Get-CimInstance Win32_SystemDriver -Filter "Name='SaiK1112'"
+```
+
+If that shows nothing, installing the old Mad Catz S.T.R.I.K.E. 3 driver package (7.0.30.53) adds it. The macro keys work without it; only the colours need it.
 
 ### Start with Windows
 
@@ -99,6 +111,14 @@ Uses the actions in `actions.json` and reloads them when the file changes. Stop 
 3. The bits were decoded:
    - Byte 1: `M1`–`M7` are bits 0–6, `C1` is bit 7.
    - Byte 2: high nibble is the mode (`10` red, `20` blue, `40` green), low nibble holds `C2`–`C5`.
+
+### Backlight colour protocol
+
+Found by capturing the old Mad Catz software's USB traffic with USBPcap and Wireshark, and by disassembling `SaiK1112.sys`:
+
+- Each colour is a USB vendor request (`bmRequestType 0x40`): `bRequest 0x91`, `wValue` = mode (`1` red, `2` blue, `3` green), `wIndex 0x00B8`, data `R G B`.
+- After each colour comes an apply request: `bRequest 0x91`, `wValue 0x0051`, `wIndex 0x0070`, no data. The keyboard drops requests that come too fast, so the app waits 50 ms between them.
+- Windows only lets a driver send vendor requests. `SaiK1112` passes them on: open its device interface `{1493BA78-4807-418C-A8CA-BAB2FE9EB28A}` and send IOCTL `0x222BCC` with `[bRequest][wValue][wIndex][data]` (little-endian).
 
 ## License
 
