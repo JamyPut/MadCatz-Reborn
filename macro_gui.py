@@ -16,7 +16,7 @@ from tkinter import font as tkfont
 
 import button_actions as ba
 
-__version__ = "1.0"
+__version__ = "1.1"
 
 try:  # optional: pip install pystray pillow
     import pystray
